@@ -5,6 +5,8 @@
 #include <godot_cpp/classes/texture2d.hpp>
 #include <godot_cpp/classes/tree.hpp>
 
+#include <vector>
+
 using namespace godot;
 
 // A list of changed properties drawn like Godot's Inspector, for everything the Diff panel shows
@@ -13,9 +15,11 @@ using namespace godot;
 // - a title row for what the properties belong to (a node or a file: icon, name, what it is, and
 //   a status pill);
 // - section rows in the Inspector's category style ("Compress", "Transform");
-// - property rows: the name as the Inspector shows it, the value as it is now, and under it, dim,
-//   what it was ("was 22.75, 0, 19.5"). Vectors get x, y, z labels in the Inspector's axis colors,
-//   colors a swatch, booleans On / Off. A property that's only new or only gone is tagged so.
+// - property rows: the name as the Inspector shows it, then "old → new" in plain text, the parts
+//   that stayed dimmed when only some changed (the y of "x 32  y 32 → x 40  y 32"); the new value
+//   under the old when they don't fit. Both in the same
+//   format: vectors get x, y, z labels in the Inspector's axis colors, colors a swatch, booleans
+//   On / Off. A property only one side has shows its value tagged "new" or "removed".
 // Nothing in it can be selected or clicked.
 class GitPropertyList : public Tree {
 	GDCLASS(GitPropertyList, Tree)
@@ -27,8 +31,6 @@ class GitPropertyList : public Tree {
 		Color text;
 		Color name;
 		Color dim;
-		Color added;
-		Color removed;
 		Color axis[4];
 		Ref<StyleBox> section;
 		float scale = 1;
@@ -36,11 +38,14 @@ class GitPropertyList : public Tree {
 	} theme_cache;
 
 	float name_width = 0; // The widest property name, so the values line up.
+	bool layout_queued = false;
 
 	void _update_theme_cache();
 	TreeItem *_add_row(const String &p_kind, const Dictionary &p_data, int p_lines);
 	void _draw_row(TreeItem *p_item, const Rect2 &p_rect);
-	float _draw_value(const String &p_value, float p_x, float p_baseline, float p_right, const Color &p_color, bool p_axes);
+	float _draw_value(const String &p_value, float p_x, float p_baseline, float p_right, const std::vector<bool> &p_changed, bool p_draw = true);
+	void _queue_layout();
+	void _update_layout();
 
 protected:
 	static void _bind_methods() {}
