@@ -6,13 +6,17 @@ Every lock made through it belongs to "you"; one lock, by "alice", exists from t
 
 It listens on a free port the system picks and writes the number to <port file> once it does: a
 port the test picked could be taken or reserved (Windows runners reserve ranges for Hyper-V).
+Errors go to <port file>.log, which the test shows when the server doesn't come up.
 """
 
 import json
 import os
+import socketserver
 import sys
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import parse_qs, urlparse
+
+sys.stderr = open(sys.argv[1] + ".log", "w", buffering=1)
 
 locks = {"1": {"id": "1", "path": "music.ogg", "owner": {"name": "alice"}, "locked_at": "2026-10-03T10:00:00Z"}}
 next_id = [2]
@@ -73,7 +77,17 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
 
-server = HTTPServer(("127.0.0.1", 0), Handler)
+class Server(HTTPServer):
+    # HTTPServer's own server_bind also looks up the host's name (socket.getfqdn), a reverse DNS
+    # lookup that took 20 to 30 seconds on CI's macOS runners before the port could be written.
+    # The name is only used in CGI variables; binding is all this needs.
+    def server_bind(self):
+        socketserver.TCPServer.server_bind(self)
+        self.server_name = "localhost"
+        self.server_port = self.server_address[1]
+
+
+server = Server(("127.0.0.1", 0), Handler)
 # Written whole and then renamed, so the test never reads half a number.
 with open(sys.argv[1] + ".tmp", "w") as port_file:
     port_file.write(str(server.server_address[1]))

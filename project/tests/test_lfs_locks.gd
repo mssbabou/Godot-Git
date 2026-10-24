@@ -26,7 +26,9 @@ func run() -> void:
 	var port_file := dir.path_join("lfs_server_port")
 	server_pid = OS.create_process(python, [ProjectSettings.globalize_path("res://tests/fake_lfs_lock_server.py"), port_file])
 	var port := 0
-	for attempt in 200:
+	var started := Time.get_ticks_msec()
+	# Generously: Python's first start on a fresh CI runner can take a while.
+	for attempt in 600:
 		if FileAccess.file_exists(port_file):
 			port = FileAccess.get_file_as_string(port_file).strip_edges().to_int()
 			break
@@ -46,7 +48,8 @@ func run() -> void:
 		if up:
 			break
 		OS.delay_msec(100)
-	check("locks: the stand-in LFS server started", up, "%s on port %d" % [python, port])
+	var log := FileAccess.get_file_as_string(port_file + ".log").strip_edges() if FileAccess.file_exists(port_file + ".log") else "no log"
+	check("locks: the stand-in LFS server started", up, "%s on port %d after %.1f s: %s" % [python, port, (Time.get_ticks_msec() - started) / 1000.0, log])
 	if up:
 		_locks(port)
 	OS.kill(server_pid)
