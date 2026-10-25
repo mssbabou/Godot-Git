@@ -85,6 +85,7 @@ class GitDock : public EditorDock {
 		MORE_SETTINGS,
 		MORE_ABORT_MERGE,
 		MORE_UNDO,
+		MORE_UPDATE,
 	};
 
 	// The buttons on a hovered stash row.
@@ -267,6 +268,7 @@ class GitDock : public EditorDock {
 	Button *history_file_close = nullptr;
 	String history_path; // The file whose commits History shows (repository path), or "" for all.
 	ConfirmationDialog *revert_confirm = nullptr;
+	ConfirmationDialog *update_confirm = nullptr; // Update Godot Git to a newer release.
 	ConfirmationDialog *undo_confirm = nullptr;
 	String pending_revert; // The commit a NETWORK_REVERT reverts.
 	String pending_revert_summary;
@@ -658,6 +660,14 @@ class GitDock : public EditorDock {
 	void _on_merge_search_submitted(const String &p_text);
 	void _on_merge_search_input(const Ref<InputEvent> &p_event);
 	String _merge_branch_label() const;
+
+	// git_dock_update.cpp: updating Godot Git itself, through the loader (plugin.gd).
+	Object *_loader() const;
+	void _connect_loader();
+	void _on_loader_changed();
+	void _add_update_item(PopupMenu *p_menu);
+	void _confirm_update();
+	void _start_update();
 
 	// git_dock_network.cpp: fetch / pull / push on a worker thread, and auto-fetch.
 	void _start_network(int p_op);

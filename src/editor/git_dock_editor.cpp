@@ -40,6 +40,7 @@ const SettingEntry SETTINGS[SETTING_COUNT] = {
 	{ AUTO_FETCH_SETTING, "Fetch automatically", "Checks for new commits every few minutes in the background. It never changes your files or asks you to sign in." },
 	{ ASK_PULL_MERGE_SETTING, "Ask before a pull stops at conflicts", "When the new commits change the same lines as yours, Pull asks first. Off: it pulls and stops at the conflicts right away, to resolve under Conflicts (Abort Merge still puts everything back)." },
 	{ AVATARS_SETTING, "Show profile pictures from GitHub", "History shows each author's GitHub picture instead of their initials, asked from GitHub once per person and kept. For a private repository it uses git's saved login for GitHub; it never asks you to sign in." },
+	{ UPDATE_CHECK_SETTING, "Check for Godot Git updates", "Once a day, asks GitHub whether a newer Godot Git is out, and offers it in the Git dock's menu. Nothing is downloaded until you choose Update." },
 };
 
 } // namespace
@@ -286,7 +287,7 @@ void GitDock::_register_settings() {
 		}
 	}
 	// All on by default: the panel's pick for anything someone might not want.
-	for (const char *name : { CHANGE_MARKS_SETTING, FILESYSTEM_COLORS_SETTING, AUTO_FETCH_SETTING, ASK_PULL_MERGE_SETTING, AVATARS_SETTING }) {
+	for (const char *name : { CHANGE_MARKS_SETTING, FILESYSTEM_COLORS_SETTING, AUTO_FETCH_SETTING, ASK_PULL_MERGE_SETTING, AVATARS_SETTING, UPDATE_CHECK_SETTING }) {
 		if (!settings->has_setting(name)) {
 			settings->set_setting(name, true);
 		}

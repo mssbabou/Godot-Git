@@ -141,6 +141,8 @@ GitDock::GitDock() {
 	switch_confirm->connect("confirmed", callable_mp(this, &GitDock::_switch_branch).bind(String()));
 	add_child(switch_confirm);
 
+	update_confirm = _make_confirm("Update Godot Git", "Update", callable_mp(this, &GitDock::_start_update));
+
 	branch_dialog = memnew(ConfirmationDialog);
 	branch_dialog->set_title("Create Branch Here");
 	branch_dialog->set_ok_button_text("Create");
@@ -404,8 +406,10 @@ void GitDock::_build_more_menu() {
 	more->add_icon_item(get_theme_icon("Tools", "EditorIcons"), "Settings...", MORE_SETTINGS);
 	more->set_item_tooltip(more->get_item_count() - 1, "Change marks in the script editor, colors in the FileSystem dock, and fetching in the background.");
 
-	// Where this library came from, so nobody has to take a binary on faith.
+	// Godot Git itself: an update when there's one, and where this library came from, so nobody
+	// has to take a binary on faith.
 	more->add_separator();
+	_add_update_item(more);
 	const String version = String::utf8(build_version());
 	const String commit = String::utf8(build_commit());
 	if (commit.is_empty()) {
@@ -534,6 +538,7 @@ Color GitDock::_dim_color() const {
 }
 
 void GitDock::refresh() {
+	_connect_loader();
 	if (repo.is_null()) {
 		repo.instantiate();
 	}
@@ -894,6 +899,9 @@ void GitDock::_on_more_menu_id(int p_id) {
 		} break;
 		case MORE_UNDO: {
 			_start_undo();
+		} break;
+		case MORE_UPDATE: {
+			_confirm_update();
 		} break;
 		case MORE_BUILD_INFO: {
 			const String url = String::utf8(build_url());

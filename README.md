@@ -22,9 +22,15 @@ Plus the everyday things: stage, commit, amend, fetch, pull, push; stage or disc
 
 ## Install
 
-1. Download `godot_git-<version>.zip` from the [releases](https://github.com/mssbabou/Godot-Git/releases), or get it from the Godot Asset Store.
+1. Download `godot_git-<version>.zip` from the [releases](https://github.com/mssbabou/Godot-Git/releases).
 2. Extract it into your project, so you get `res://addons/godot_git/`.
-3. Restart the editor. The **Git** tab appears next to the Inspector, **Git Diff** at the bottom.
+3. Turn it on under *Project Settings → Plugins*. It downloads the library for your computer (1–2 MB, checked against the checksums that came with it), and the **Git** tab appears next to the Inspector, **Git Diff** at the bottom. No restart.
+
+Commit `addons/godot_git/` like the rest of your project. Each teammate's editor downloads the library for their own computer, so a team on Windows, Linux and Mac shares one small folder. When a new version is out, the Git dock's ⋮ menu offers it; commit the files it changes, and everyone gets it with their next pull.
+
+Other downloads, each the same addon with libraries already in it, for when the editor shouldn't download anything:
+- `godot_git-<version>-offline.zip`: every platform (7 MB). The Godot Asset Store has this one. Extract it and restart the editor.
+- `godot_git-<version>-windows-x86_64.zip` and the like: one platform, for teams that all use the same one.
 
 Needs Godot 4.7+ on Windows, Linux (glibc 2.34+) or macOS (10.13+). Installing [git](https://git-scm.com) is recommended: sign-ins, SSH, LFS, hooks and signing use it.
 
