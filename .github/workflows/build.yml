@@ -310,9 +310,21 @@ jobs:
             addons/godot_git/bin/linux/*.so
             addons/godot_git/bin/macos/*.framework/libgodot_git.*
 
+      # The same notes on every release (which zip is which, how to check them), with GitHub's
+      # generated changelog after them.
+      - name: Checkout release notes
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: source
+          sparse-checkout: .github/release_notes.md
+          sparse-checkout-cone-mode: false
+
       - name: Create draft release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: >-
-          gh release create "$GITHUB_REF_NAME" dist/godot_git-*.zip SHA256SUMS
-          --repo "$GITHUB_REPOSITORY" --draft --verify-tag --title "$GITHUB_REF_NAME" --generate-notes
+        shell: bash
+        run: |
+          sed "s/{version}/$GITHUB_REF_NAME/g" source/.github/release_notes.md > release_notes.md
+          gh release create "$GITHUB_REF_NAME" dist/godot_git-*.zip SHA256SUMS \
+            --repo "$GITHUB_REPOSITORY" --draft --verify-tag --title "$GITHUB_REF_NAME" \
+            --notes-file release_notes.md --generate-notes
