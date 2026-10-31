@@ -106,6 +106,37 @@ Error GitRepository::unstage_all() {
 	return to_error(err);
 }
 
+// Whether p_path is in the index (conflicted files aren't: they only have stages 1-3).
+bool GitRepository::is_tracked(const String &p_path) const {
+	ERR_FAIL_NULL_V_MSG(repo, false, "Repository is not open.");
+	IndexPtr index;
+	if (git_repository_index(index.out(), repo) < 0) {
+		return false;
+	}
+	return git_index_get_bypath(index, p_path.utf8().get_data(), 0) != nullptr;
+}
+
+// Like `git rm --cached`: takes p_path out of the index, the file stays on disk. Committing that
+// deletes it from the repository (and from teammates' disks when they pull).
+Error GitRepository::stop_tracking(const String &p_path) {
+	ERR_FAIL_NULL_V_MSG(repo, ERR_UNCONFIGURED, "Repository is not open.");
+	git_error_clear();
+	IndexPtr index;
+	int err = git_repository_index(index.out(), repo);
+	if (err < 0) {
+		return to_error(err);
+	}
+	const CharString path = p_path.utf8();
+	if (!git_index_get_bypath(index, path.get_data(), 0)) {
+		return fail(vformat("%s isn't tracked by git.", p_path));
+	}
+	err = git_index_remove_bypath(index, path.get_data());
+	if (err >= 0) {
+		err = git_index_write(index);
+	}
+	return to_error(err);
+}
+
 // Throws away unstaged changes to p_path (restores it from the index).
 // Untracked files are deleted. This can't be undone.
 Error GitRepository::discard(const String &p_path) {

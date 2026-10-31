@@ -80,6 +80,8 @@ PackedStringArray instance_names() {
 	names.push_back("stage_all");
 	names.push_back("unstage_all");
 	names.push_back("discard");
+	names.push_back("is_tracked");
+	names.push_back("stop_tracking");
 	names.push_back("commit");
 	names.push_back("amend");
 	names.push_back("is_head_pushed");
@@ -495,6 +497,18 @@ Variant GitRepository::call_api(const String &p_name, const Array &p_args) {
 			return Variant();
 		}
 		return int64_t(discard(String(p_args[0])));
+	}
+	if (p_name == "is_tracked") {
+		if (!arg_count(p_name, p_args, 1)) {
+			return Variant();
+		}
+		return is_tracked(String(p_args[0]));
+	}
+	if (p_name == "stop_tracking") {
+		if (!arg_count(p_name, p_args, 1)) {
+			return Variant();
+		}
+		return int64_t(stop_tracking(String(p_args[0])));
 	}
 	if (p_name == "commit") {
 		if (!arg_count(p_name, p_args, 1)) {

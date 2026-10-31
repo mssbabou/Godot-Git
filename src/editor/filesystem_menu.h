@@ -18,6 +18,7 @@ class GitFileSystemMenu : public EditorContextMenuPlugin {
 	void _show_history(const PackedStringArray &p_paths);
 	void _discard(const PackedStringArray &p_paths);
 	void _ignore(const PackedStringArray &p_paths);
+	void _stop_tracking(const PackedStringArray &p_paths);
 	void _lock(const PackedStringArray &p_paths, bool p_lock);
 
 protected:

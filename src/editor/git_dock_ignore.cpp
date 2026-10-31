@@ -128,8 +128,8 @@ PackedStringArray GitDock::_file_ignore_lines(const String &p_path, const String
 	return lines;
 }
 
-// Only files git doesn't track yet: un-tracking a committed file deletes it from your teammates'
-// disks when they pull, so that's left to the terminal (git rm --cached) for now.
+// Only files git doesn't track yet. A committed file is taken out with Stop Tracking first (its own
+// menu item, see GitDock::stop_tracking); it's then untracked and can be ignored here.
 bool GitDock::can_ignore(const String &p_path) const {
 	if (repo.is_null() || !repo->is_open() || p_path.is_empty()) {
 		return false;

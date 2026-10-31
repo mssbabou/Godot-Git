@@ -98,6 +98,8 @@ public:
 	Error stage_all();
 	Error unstage_all();
 	Error discard(const String &p_path);
+	bool is_tracked(const String &p_path) const;
+	Error stop_tracking(const String &p_path);
 	Error commit(const String &p_message);
 	Error amend(const String &p_message);
 	Error stash(bool p_staged, const String &p_message = String());

@@ -332,6 +332,10 @@ bool GitDock::_build_file_menu(Tree *p_tree) {
 			context_menu->set_item_tooltip(-1, "Keep this file (or every file of its type, or its folder) out of git, through .gitignore.");
 		}
 	}
+	if (!get_trackable_paths(paths).is_empty()) {
+		context_menu->add_icon_item(get_theme_icon("Remove", "EditorIcons"), "Stop Tracking" + count, MENU_STOP_TRACKING);
+		context_menu->set_item_tooltip(-1, "Take it out of git but keep it on your disk (git rm --cached). Once that's committed and pulled, teammates' copies are deleted.");
+	}
 	if (single) {
 		const String lock = get_lock_action(paths[0]);
 		if (lock == "lock") {
@@ -388,6 +392,9 @@ void GitDock::_on_context_menu_id(int p_id) {
 			if (!paths.is_empty()) {
 				show_ignore(paths[0]);
 			}
+		} break;
+		case MENU_STOP_TRACKING: {
+			stop_tracking(_selected_paths(context_tree, true));
 		} break;
 		case MENU_OPEN: {
 			if (!paths.is_empty()) {

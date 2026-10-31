@@ -957,6 +957,55 @@ void GitDock::_stage_paths(const PackedStringArray &p_paths, bool p_stage) {
 	refresh();
 }
 
+// Of p_paths (repository paths), the ones Stop Tracking can take out of git: tracked and still on
+// disk (a file deleted from disk is a deletion to stage, not this).
+PackedStringArray GitDock::get_trackable_paths(const PackedStringArray &p_paths) const {
+	PackedStringArray result;
+	if (repo.is_null() || !repo->is_open()) {
+		return result;
+	}
+	for (const String &path : p_paths) {
+		if (repo->is_tracked(path) && FileAccess::file_exists(repo->get_workdir().path_join(path))) {
+			result.push_back(path);
+		}
+	}
+	return result;
+}
+
+// Stop Tracking: out of git, kept on disk. No question first: nothing is lost until it's
+// committed, and staging the file again takes it back. Godot's companions (.import, .uid) go
+// with their file, or teammates would keep an import file for an image they no longer get.
+void GitDock::stop_tracking(const PackedStringArray &p_paths) {
+	PackedStringArray paths;
+	for (const String &path : get_trackable_paths(p_paths)) {
+		if (!paths.has(path)) {
+			paths.push_back(path);
+		}
+		PackedStringArray companions;
+		companions.push_back(vformat("%s.import", path));
+		companions.push_back(vformat("%s.uid", path));
+		for (const String &companion : get_trackable_paths(companions)) {
+			if (!paths.has(companion)) {
+				paths.push_back(companion);
+			}
+		}
+	}
+	if (paths.is_empty()) {
+		return;
+	}
+	for (const String &path : paths) {
+		const Error err = repo->stop_tracking(path);
+		if (err != OK) {
+			_report(err, "Stop Tracking");
+			refresh();
+			return;
+		}
+	}
+	const String what = paths.size() == 1 ? paths[0].get_file() : plural(paths.size(), "file", "files");
+	_set_status(STATUS_SUCCESS, vformat("Stopped tracking %s. It stays on your disk; committing removes it from the repository.", what));
+	refresh();
+}
+
 void GitDock::_confirm_discard(const PackedStringArray &p_paths) {
 	if (p_paths.is_empty()) {
 		return;

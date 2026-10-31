@@ -7,6 +7,7 @@ func run() -> void:
 	_status_and_staging()
 	_unstage_all()
 	_discard()
+	_stop_tracking()
 	_line_stats()
 	_line_stats_match_git()
 	_commit_and_history()
@@ -68,6 +69,25 @@ func _discard() -> void:
 	check("discard untracked", r.discard("new.txt") == OK, GitApi.get_last_error())
 	check("untracked file is deleted", not exists(repo.path_join("new.txt")))
 	check("working tree clean", r.get_status().is_empty(), r.get_status())
+
+
+# Like `git rm --cached`: out of the index, still on disk.
+func _stop_tracking() -> void:
+	var repo := make_repo("stop-tracking")
+	write(repo.path_join("a.txt"), "a\n")
+	write(repo.path_join("keep.txt"), "k\n")
+	commit_all(repo, "init")
+	write(repo.path_join("a.txt"), "edited\n")
+	write(repo.path_join("new.txt"), "new\n")
+	var r := open(repo)
+	check("committed file is tracked", r.is_tracked("a.txt"))
+	check("new file isn't tracked", not r.is_tracked("new.txt"))
+	check("stop tracking", r.stop_tracking("a.txt") == OK, GitApi.get_last_error())
+	check("file stays on disk, edits included", read(repo.path_join("a.txt")) == "edited\n", read(repo.path_join("a.txt")))
+	check("git sees it as removed from the index and untracked", git(repo, ["status", "--porcelain"]).split("\n") == PackedStringArray(["D  a.txt", "?? a.txt", "?? new.txt"]), git(repo, ["status", "--porcelain"]))
+	check("no longer tracked", not r.is_tracked("a.txt"))
+	check("other files untouched", r.is_tracked("keep.txt"))
+	check("stop tracking an untracked file refuses", r.stop_tracking("new.txt") != OK)
 
 
 func _line_stats() -> void:

@@ -187,6 +187,14 @@ func unstage_all() -> Error:
 func discard(path: String) -> Error:
 	return _r.call_api("discard", [path])
 
+
+func is_tracked(path: String) -> bool:
+	return _r.call_api("is_tracked", [path])
+
+
+func stop_tracking(path: String) -> Error:
+	return _r.call_api("stop_tracking", [path])
+
 func commit(message: String) -> Error:
 	return _r.call_api("commit", [message])
 

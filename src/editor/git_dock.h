@@ -71,6 +71,7 @@ class GitDock : public EditorDock {
 		MENU_REVERT_COMMIT,
 		MENU_BRANCH_HERE,
 		MENU_IGNORE,
+		MENU_STOP_TRACKING,
 		MENU_LOCK,
 		MENU_UNLOCK,
 		// "More" (⋮) menu.
@@ -703,6 +704,8 @@ public:
 	void show_commit(const String &p_hash);
 	void show_line_commit(const String &p_path, const String &p_text, int p_line);
 	bool can_ignore(const String &p_path) const;
+	PackedStringArray get_trackable_paths(const PackedStringArray &p_paths) const;
+	void stop_tracking(const PackedStringArray &p_paths);
 	void set_reload_export_presets(const Callable &p_reload);
 	void show_ignore(const String &p_path);
 	// Git LFS locks, for the FileSystem menu: "lock", "unlock" or "" (neither can be done).
