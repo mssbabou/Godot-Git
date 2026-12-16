@@ -100,7 +100,7 @@ jobs:
   # platform's freshly built library, then the smoke test of the dock (tools/smoke) in a headless
   # editor. The suites never create the dock; the smoke test catches it crashing the editor.
   test:
-    name: Test ${{ matrix.name }}
+    name: Test ${{ matrix.name }} (Godot ${{ matrix.godot }})
     needs: build
     runs-on: ${{ matrix.os }}
     strategy:
@@ -115,7 +115,7 @@ jobs:
           - { name: macOS, os: macos-26, platform: macos, arch: universal, godot: "4.8", godot_zip: macos.arm64.zip, godot_bin: Godot.app/Contents/MacOS/Godot }
           # The oldest Godot the addon supports (compatibility_minimum in godot_git.gdextension),
           # on one platform: what differs between versions is the engine, not the OS.
-          - { name: "Linux x86_64, Godot 4.7.2", os: ubuntu-22.04, platform: linux, arch: x86_64, godot: "4.7.2", godot_zip: linux.x86_64.zip, godot_bin: Godot_v4.7.2-stable_linux.x86_64 }
+          - { name: "Linux x86_64, oldest supported", os: ubuntu-22.04, platform: linux, arch: x86_64, godot: "4.7.2", godot_zip: linux.x86_64.zip, godot_bin: Godot_v4.7.2-stable_linux.x86_64 }
 
     steps:
       - name: Checkout
@@ -136,7 +136,12 @@ jobs:
         shell: bash
         run: |
           curl -sSfL -o godot.zip "https://github.com/godotengine/godot/releases/download/${{ matrix.godot }}-stable/Godot_v${{ matrix.godot }}-stable_${{ matrix.godot_zip }}"
-          mkdir -p godot && unzip -q godot.zip -d godot
+          # The Windows runner images dropped unzip (December 2026); Windows PowerShell is always there.
+          if [ "$RUNNER_OS" = Windows ]; then
+            powershell.exe -NoProfile -Command "Expand-Archive -Path godot.zip -DestinationPath godot"
+          else
+            mkdir -p godot && unzip -q godot.zip -d godot
+          fi
           chmod +x "godot/${{ matrix.godot_bin }}" || true
           echo "GODOT=$PWD/godot/${{ matrix.godot_bin }}" >> "$GITHUB_ENV"
 
