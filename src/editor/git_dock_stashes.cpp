@@ -179,6 +179,7 @@ void GitDock::_on_stash_item_selected() {
 	staged_pane.tree->deselect_all();
 	changes_pane.tree->deselect_all();
 	history_tree->deselect_all();
+	locks_tree->deselect_all();
 	_show_commit_diff(item->get_meta("git_hash"), item->get_meta("git_path"), false, true);
 }
 
@@ -197,14 +198,16 @@ void GitDock::_set_stash_hovered(TreeItem *p_item) {
 		return;
 	}
 	if (TreeItem *old = Object::cast_to<TreeItem>(ObjectDB::get_instance(ObjectID(stash_hovered)))) {
-		while (old->get_button_count(1) > 0) {
-			old->erase_button(1, 0);
+		while (old->get_button_count(0) > 0) {
+			old->erase_button(0, 0);
 		}
 	}
 	stash_hovered = id;
 	if (p_item) {
-		p_item->add_button(1, _icon("GitRestore"), STASH_RESTORE, false, "Restore: put these changes back and remove the stash");
-		p_item->add_button(1, get_theme_icon("Remove", "EditorIcons"), STASH_DELETE, false, "Delete this stash");
+		// At the end of the first column, so they appear left of the owner/age column; a button in
+		// that column widened it and pushed its text aside on hover (maintainer, 2026-12-16).
+		p_item->add_button(0, _icon("GitRestore"), STASH_RESTORE, false, "Restore: put these changes back and remove the stash");
+		p_item->add_button(0, get_theme_icon("Remove", "EditorIcons"), STASH_DELETE, false, "Delete this stash");
 	}
 }
 

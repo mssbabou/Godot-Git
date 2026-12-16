@@ -5,6 +5,7 @@
 #include <godot_cpp/classes/font.hpp>
 #include <godot_cpp/classes/item_list.hpp>
 #include <godot_cpp/classes/style_box.hpp>
+#include <godot_cpp/classes/texture2d.hpp>
 #include <godot_cpp/classes/tree.hpp>
 #include <godot_cpp/classes/v_scroll_bar.hpp>
 #include <godot_cpp/templates/local_vector.hpp>
@@ -60,12 +61,13 @@ void GitFileSystemColors::_connect_dock() {
 	}
 }
 
-void GitFileSystemColors::set_colors(const Dictionary &p_colors, const Dictionary &p_badges) {
-	if (p_colors == colors && p_badges == badges) {
+void GitFileSystemColors::set_colors(const Dictionary &p_colors, const Dictionary &p_badges, const Dictionary &p_locks) {
+	if (p_colors == colors && p_badges == badges && p_locks == locks) {
 		return;
 	}
 	colors = p_colors;
 	badges = p_badges;
+	locks = p_locks;
 	version++;
 	// Right away; the draw callbacks catch the rows the dock rebuilds later.
 	_paint_tree(false);
@@ -100,6 +102,7 @@ void GitFileSystemColors::_draw_badges() {
 	const int font_size = tree->get_theme_font_size("font_size");
 	const float scale = EditorInterface::get_singleton()->get_editor_scale();
 	const float slot = font->get_string_size("M", HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x;
+	const Ref<Texture2D> lock_icon = tree->get_theme_icon("Lock", "EditorIcons");
 	float right = tree->get_size().x - tree->get_theme_stylebox("panel")->get_margin(SIDE_RIGHT) - 4 * scale;
 	for (int i = 0; i < tree->get_child_count(true); i++) {
 		if (VScrollBar *bar = Object::cast_to<VScrollBar>(tree->get_child(i, true))) {
@@ -120,9 +123,18 @@ void GitFileSystemColors::_draw_badges() {
 			continue;
 		}
 		const Rect2 row = tree->get_item_area_rect(item, 0);
-		const float x = right - slot + (slot - font->get_string_size(badge.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x) / 2;
-		const float y = row.position.y + (row.size.y - font->get_height(font_size)) / 2 + font->get_ascent(font_size);
-		font->draw_string(canvas, Vector2(x, y), badge.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, badge.color);
+		if (!badge.text.is_empty()) {
+			const float x = right - slot + (slot - font->get_string_size(badge.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x) / 2;
+			const float y = row.position.y + (row.size.y - font->get_height(font_size)) / 2 + font->get_ascent(font_size);
+			font->draw_string(canvas, Vector2(x, y), badge.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, badge.color);
+		}
+		// Left of the letter's slot, the same icon and colors as on the Git dock's rows (issue #2:
+		// a file you'd locked showed nothing here). Always left of the slot, so locks line up
+		// whether or not the file also has a letter.
+		if (badge.lock.a > 0 && lock_icon.is_valid()) {
+			const Vector2 at(right - slot - 4 * scale - lock_icon->get_width(), row.position.y + (row.size.y - lock_icon->get_height()) / 2);
+			lock_icon->draw(canvas, at.round(), badge.lock);
+		}
 	}
 }
 
@@ -168,9 +180,9 @@ void GitFileSystemColors::_paint_tree(bool p_restore_only) {
 		const Variant path = item->get_metadata(0);
 		const bool is_path = !p_restore_only && path.get_type() == Variant::STRING;
 		// A badge without a name color is a folder's dot: its name stays as it is.
-		if (is_path && badges.has(path)) {
-			const Array badge = badges[path];
-			painted_badges.push_back({ item->get_instance_id(), badge[0], badge[1] });
+		if (is_path && (badges.has(path) || locks.has(path))) {
+			const Array badge = badges.get(path, Array::make(String(), Color()));
+			painted_badges.push_back({ item->get_instance_id(), badge[0], badge[1], locks.get(path, Color(0, 0, 0, 0)) });
 		}
 		const bool changed = is_path && colors.has(path);
 		if (changed) {

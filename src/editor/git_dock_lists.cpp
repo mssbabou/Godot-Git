@@ -39,6 +39,7 @@ void GitDock::_build_lists(Control *p_parent) {
 	_build_conflicts(panes);
 	_make_file_pane(staged_pane, panes, "Staged Changes", true);
 	_make_file_pane(changes_pane, panes, "Changes", false);
+	_build_locks(panes);
 	_build_stashes(panes);
 
 	history_pane = memnew(FoldableContainer);
@@ -66,7 +67,7 @@ void GitDock::_build_lists(Control *p_parent) {
 	// wheel always goes to the shared scroll area. Left to the Tree, it took wheel-down whenever
 	// it thought it was a few pixels short of its content (a horizontal scroll bar it reserved
 	// room for, even with horizontal scrolling off), and the list stopped scrolling down over it.
-	for (Tree *tree : { conflicts_tree, staged_pane.tree, changes_pane.tree, stashes_tree, history_tree }) {
+	for (Tree *tree : { conflicts_tree, staged_pane.tree, changes_pane.tree, locks_tree, stashes_tree, history_tree }) {
 		tree->connect("gui_input", callable_mp(this, &GitDock::_forward_wheel).bind(tree));
 	}
 
@@ -307,6 +308,7 @@ void GitDock::_show_line_stats(FilePane &p_pane) {
 	const Dictionary &stats = p_pane.staged ? staged_stats : unstaged_stats;
 	int total_added = 0, total_removed = 0;
 	bool counted = false;
+	const bool lfs_repo = repo.is_valid() && repo->is_open() && repo->uses_lfs();
 	TreeItem *root = p_pane.tree->get_root();
 	for (TreeItem *item = root ? root->get_first_child() : nullptr; item; item = item->get_next()) {
 		const String path = item->get_meta("git_path", String());
@@ -316,7 +318,9 @@ void GitDock::_show_line_stats(FilePane &p_pane) {
 			counted = true;
 			const Vector2i count = stats[path];
 			if (count.x < 0) {
-				lines = "binary or too large to count lines";
+				// LFS files are always in here (their diff would be of the pointer), so only these
+				// few rows pay for the attribute lookup. Issue #3: nothing else said a file is in LFS.
+				lines = lfs_repo && repo->is_lfs_file(path) ? "stored in Git LFS" : "binary or too large to count lines";
 			} else {
 				total_added += count.x;
 				total_removed += count.y;
@@ -500,8 +504,9 @@ void GitDock::_draw_file_row(TreeItem *p_item, const Rect2 &p_rect) {
 
 		// A Git LFS lock: yours dim, someone else's in the warning color (your changes to it can't
 		// be pushed).
-		if (lfs_locks.has(path)) {
-			const bool mine = Dictionary(lfs_locks[path]).get("mine", false);
+		const String locked = _locked_path(path);
+		if (!locked.is_empty()) {
+			const bool mine = Dictionary(lfs_locks[locked]).get("mine", false);
 			const Ref<Texture2D> lock = get_theme_icon("Lock", "EditorIcons");
 			right -= lock->get_width();
 			lock->draw(canvas, Vector2(right, p_rect.position.y + (p_rect.size.y - lock->get_height()) / 2), mine ? _dim_color() : get_theme_color("warning_color", "Editor"));
@@ -608,12 +613,23 @@ float GitDock::_draw_row_buttons(TreeItem *p_item, const FilePane &p_pane, const
 	return right;
 }
 
+// The locked file a row stands for: its own path, or for a row of only a companion's change
+// (coin.png.import, which the row shows as coin.png) its file's. "" when neither is locked.
+String GitDock::_locked_path(const String &p_path) const {
+	if (lfs_locks.has(p_path)) {
+		return p_path;
+	}
+	const String owner = companion_owner(p_path);
+	return !owner.is_empty() && lfs_locks.has(owner) ? owner : String();
+}
+
 // What a Git LFS lock on p_path means for you, or "".
 String GitDock::_lock_note(const String &p_path) const {
-	if (!lfs_locks.has(p_path)) {
+	const String locked = _locked_path(p_path);
+	if (locked.is_empty()) {
 		return String();
 	}
-	const Dictionary lock = lfs_locks[p_path];
+	const Dictionary lock = lfs_locks[locked];
 	if (bool(lock.get("mine", false))) {
 		return "Locked by you (Git LFS): nobody else can push changes to it. Unlock it from its right-click menu when you're done.";
 	}

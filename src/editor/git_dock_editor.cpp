@@ -231,7 +231,21 @@ void GitDock::_update_filesystem_colors(const Array &p_status) {
 																												  : CHANGE_MODIFIED));
 		}
 	}
-	filesystem_colors->set_colors(colors, badges);
+	// Git LFS locks, changed or not: yours dim, someone else's in the warning color, like the lock
+	// on a row in the Git dock.
+	Dictionary locks;
+	if (_is_filesystem_colors_enabled()) {
+		const Color dim = _dim_color();
+		const Color warning = get_theme_color("warning_color", "Editor");
+		const Array locked = lfs_locks.keys();
+		for (int i = 0; i < locked.size(); i++) {
+			const String path = _to_res_path(locked[i]);
+			if (path.begins_with("res://")) {
+				locks[path] = bool(Dictionary(lfs_locks[locked[i]]).get("mine", false)) ? dim : warning;
+			}
+		}
+	}
+	filesystem_colors->set_colors(colors, badges, locks);
 }
 
 // The files (repository paths) with changes in Staged Changes (p_staged) or Changes at or under

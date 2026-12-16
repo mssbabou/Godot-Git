@@ -5,6 +5,7 @@
 
 #include <godot_cpp/classes/display_server.hpp>
 #include <godot_cpp/classes/editor_interface.hpp>
+#include <godot_cpp/classes/file_access.hpp>
 #include <godot_cpp/classes/input_event_mouse_button.hpp>
 #include <godot_cpp/classes/input_event_mouse_motion.hpp>
 #include <godot_cpp/classes/os.hpp>
@@ -186,6 +187,8 @@ void GitDock::_on_row_activated(Object *p_tree) {
 	const String row = row_kind(item);
 	if (row == "commit" || row == "stash") {
 		item->set_collapsed(!item->is_collapsed());
+	} else if (row == "lock" && FileAccess::file_exists(repo->get_workdir().path_join(item->get_metadata(COLUMN_NAME)))) {
+		_open_path(item->get_metadata(COLUMN_NAME));
 	}
 }
 
@@ -228,7 +231,16 @@ void GitDock::_on_tree_mouse_selected(const Vector2 &p_position, int p_mouse_but
 	Tree *tree = Object::cast_to<Tree>(p_tree);
 	context_tree = tree;
 	context_menu->clear();
-	const bool built = tree == history_tree ? _build_commit_menu() : (tree == stashes_tree ? _build_stash_menu() : _build_file_menu(tree));
+	bool built = false;
+	if (tree == history_tree) {
+		built = _build_commit_menu();
+	} else if (tree == stashes_tree) {
+		built = _build_stash_menu();
+	} else if (tree == locks_tree) {
+		built = _build_lock_menu();
+	} else {
+		built = _build_file_menu(tree);
+	}
 	if (!built) {
 		return; // Nothing to offer for this row.
 	}
@@ -471,5 +483,6 @@ void GitDock::_on_file_multi_selected(TreeItem *p_item, int p_column, bool p_sel
 	(pane->staged ? changes_pane : staged_pane).tree->deselect_all();
 	history_tree->deselect_all();
 	stashes_tree->deselect_all();
+	locks_tree->deselect_all();
 	_show_diff(p_item->get_metadata(COLUMN_NAME), pane->staged, false);
 }

@@ -407,6 +407,7 @@ void GitDock::_on_history_item_selected() {
 	staged_pane.tree->deselect_all();
 	changes_pane.tree->deselect_all();
 	stashes_tree->deselect_all();
+	locks_tree->deselect_all();
 	_show_commit_diff(item->get_meta("git_hash"), item->get_meta("git_path"), false);
 }
 

@@ -95,6 +95,11 @@ class GitDock : public EditorDock {
 		STASH_DELETE,
 	};
 
+	// The button on a hovered row of Locked Files (your own locks only).
+	enum LockButton {
+		LOCK_UNLOCK,
+	};
+
 	enum NetworkOp {
 		NETWORK_NONE,
 		NETWORK_FETCH,
@@ -172,6 +177,7 @@ class GitDock : public EditorDock {
 	// Git LFS locks, from the last fetch in a repository that uses LFS ({ path: { "owner", "mine" } }).
 	Dictionary lfs_locks;
 	bool lfs_locks_read = false; // Whether lfs_locks came from the server (some don't do locking).
+	int64_t lfs_locks_time = 0; // When lfs_locks were read (Unix time).
 	Button *status_log_button = nullptr;
 	PopupPanel *status_log_popup = nullptr;
 	RichTextLabel *status_log_label = nullptr;
@@ -298,6 +304,16 @@ class GitDock : public EditorDock {
 	String pending_stash_merge;
 	String pending_stash_delete;
 	ConfirmationDialog *stash_switch_confirm = nullptr; // Offered when changes are in a switch's way.
+
+	// Locked Files: Git LFS locks, yours and others', whether or not the files changed
+	// (git_dock_locks.cpp). Shown once the LFS server's locks have been read (lfs_locks_read).
+	FoldableContainer *locks_pane = nullptr;
+	Control *locks_header_strut = nullptr;
+	Tree *locks_tree = nullptr;
+	Label *locks_empty = nullptr;
+	Dictionary locks_shown; // lfs_locks as the section shows them.
+	uint64_t lock_hovered = 0; // The row showing Unlock.
+	bool auto_locks_tried = false; // The first auto-fetch check reads the locks even if a fetch isn't due.
 	ConfirmationDialog *stash_dialog = nullptr; // What a stash takes, and an optional name.
 	Label *stash_files_label = nullptr;
 	LineEdit *stash_name_edit = nullptr;
@@ -388,6 +404,7 @@ class GitDock : public EditorDock {
 	Ref<GitWatcher> watcher; // Changes made outside the panel (see _on_files_changed).
 	String watched_dir;
 	uint64_t last_refresh_msec = 0;
+	bool refresh_queued = false; // A _queue_refresh is waiting for the end of the frame.
 	AcceptDialog *settings_dialog = nullptr; // Git Settings (the menu's Settings...).
 	CheckBox *settings_checks[godot_git::SETTING_COUNT] = {}; // In the order of SETTINGS in git_dock_editor.cpp.
 
@@ -421,6 +438,9 @@ class GitDock : public EditorDock {
 
 	// git_dock.cpp: building, refreshing, the toolbar and action rows, file actions.
 	void _update_icons();
+	void _update_cell_button_hover();
+	void _queue_refresh();
+	void _queued_refresh();
 	void _update_actions();
 	void _update_commit_row(bool p_syncing);
 	void _update_sync_row(bool p_busy);
@@ -567,6 +587,17 @@ class GitDock : public EditorDock {
 	void _confirm_delete_stash(const String &p_hash);
 	void _on_stash_delete_confirmed();
 	void _restore_stash_merging(const String &p_hash);
+
+	// git_dock_locks.cpp: the Locked Files section.
+	void _build_locks(Control *p_parent);
+	void _fill_locks();
+	void _on_lock_item_selected();
+	void _on_locks_gui_input(const Ref<InputEvent> &p_event);
+	void _set_lock_hovered(TreeItem *p_item);
+	void _on_lock_button_clicked(TreeItem *p_item, int p_column, int p_id, int p_mouse_button);
+	bool _build_lock_menu();
+	String _lock_owner_text(const Dictionary &p_lock) const;
+	String _locked_path(const String &p_path) const;
 
 	// git_dock_ignore.cpp: Ignore..., for new files.
 	void _build_ignore_dialog();

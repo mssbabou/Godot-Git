@@ -354,6 +354,47 @@ func _run() -> void:
 	await _frames()
 	_check(true, "the dock lays out at every width from %d to 700 px" % narrowest)
 
+	# Made floating and docked again, through the dock tab's own menu (issue #5, 2026-12-16): the
+	# dock leaves the tree and comes back. It refreshed halfway in, before its timers were back
+	# ("Unable to start the timer"), and the file watcher stayed off afterwards, so changes made
+	# outside the editor went unnoticed. Skipped where the editor's dock menu isn't found.
+	var tabs := dock.get_parent() as TabContainer
+	var float_button: Button = null
+	for b: Button in get_tree().root.find_children("*", "Button", true, false):
+		if b.text == "Make Floating":
+			float_button = b
+	if tabs and tabs.has_signal("pre_popup_pressed") and float_button:
+		tabs.current_tab = tabs.get_tab_idx_from_control(dock)
+		tabs.pre_popup_pressed.emit()
+		float_button.pressed.emit()
+		await _frames()
+		var wrapper := dock.get_parent()
+		while wrapper and wrapper.get_class() != "WindowWrapper":
+			wrapper = wrapper.get_parent()
+		_check(wrapper != null, "the dock can be made floating")
+		if wrapper:
+			wrapper.window_close_requested.emit()
+		await _frames()
+		_check(dock.is_inside_tree() and dock.get_parent() is TabContainer, "and docked again")
+		dock.make_visible()
+		# The watcher starts again on a thread of its own, which takes a moment to begin watching:
+		# a file written within milliseconds of docking went unseen (the bug was that it never
+		# started again at all).
+		await get_tree().create_timer(1.0).timeout
+		var before := str(dock.get("title"))
+		_write("smoke_outside.txt", "written outside the editor")
+		var noticed := false
+		for i in 50: # The watcher reports once things are quiet; give it up to 5 s.
+			await get_tree().create_timer(0.1).timeout
+			if str(dock.get("title")) != before:
+				noticed = true
+				break
+		_check(noticed, "after docking again, a file written outside the editor shows up (%s, then %s)" % [before, dock.get("title")])
+		DirAccess.remove_absolute(ProjectSettings.globalize_path("res://smoke_outside.txt"))
+		await get_tree().create_timer(1.0).timeout
+	else:
+		print("SMOKE: skip floating the dock (this editor's dock menu wasn't found)")
+
 	# Stash last, and driven by timers, not await: stashing changes files on disk, scripts among
 	# them, and Godot then reloads scripts, which may cancel awaits in progress (unproven; the crash
 	# that suggested it was a layout loop in the dock, fixed in _align_header_buttons).
@@ -438,7 +479,7 @@ func _stash_restore() -> void:
 	_smoke_check(files.size() == 1, "an expanded stash lists its files")
 	var stashes := _smoke_rows("Stashes", "stash")
 	if stashes.size() == 1:
-		stashes[0].get_tree().button_clicked.emit(stashes[0], 1, 0, MOUSE_BUTTON_LEFT) # Restore.
+		stashes[0].get_tree().button_clicked.emit(stashes[0], 0, 0, MOUSE_BUTTON_LEFT) # Restore.
 	get_tree().create_timer(3.0).timeout.connect(_stash_done)
 
 

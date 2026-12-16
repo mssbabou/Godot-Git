@@ -32,6 +32,40 @@ def _run(cmd):
     subprocess.check_call(cmd)
 
 
+def _visual_studio_generator():
+    """The generator for the installed Visual Studio, or None to leave CMake's default.
+
+    `-A <arch>` only works with Visual Studio's generators. A stock CMake defaults to the newest
+    Visual Studio, but MSYS2's (often first on the PATH) defaults to Ninja and then fails with
+    "Ninja does not support platform specification" (2026-12-16).
+    """
+    if os.environ.get("CMAKE_GENERATOR"):
+        return None  # The user's own choice.
+    generators = subprocess.run(["cmake", "--help"], capture_output=True, text=True).stdout
+    generators = generators[generators.find("Generators") :].splitlines()
+    default = next((line for line in generators if line.startswith("*")), "")
+    if "Visual Studio" in default:
+        return None
+    vswhere = os.path.join(
+        os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)"), "Microsoft Visual Studio", "Installer", "vswhere.exe"
+    )
+    if not os.path.isfile(vswhere):
+        return None
+    version = subprocess.run(
+        [vswhere, "-latest", "-products", "*", "-requires", "Microsoft.VisualStudio.Component.VC.Tools.x86.x64", "-property", "installationVersion"],
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    if not version:
+        return None
+    prefix = "Visual Studio %s " % version.split(".")[0]  # "Visual Studio 18 2026"
+    for line in generators:
+        name = line.lstrip("* ").split("=")[0].strip()
+        if name.startswith(prefix):
+            return name
+    return None
+
+
 def _cmake_args(env):
     platform = env["platform"]
     arch = env["arch"]
@@ -42,6 +76,9 @@ def _cmake_args(env):
         if env.get("use_mingw", False):
             args += ["-G", "MinGW Makefiles"]
         else:
+            generator = _visual_studio_generator()
+            if generator:
+                args += ["-G", generator]
             msvc_arch = {"x86_64": "x64", "x86_32": "Win32", "arm64": "ARM64"}.get(arch)
             if msvc_arch:
                 args += ["-A", msvc_arch]

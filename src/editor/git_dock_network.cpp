@@ -116,7 +116,11 @@ void GitDock::_on_auto_fetch_timer() {
 	}
 	const int64_t now = (int64_t)Time::get_singleton()->get_unix_time_from_system();
 	const int64_t last = MAX((int64_t)sync_status.get("last_fetched", 0), last_auto_fetch_attempt);
-	if (now - last < 5 * 60 || !_needs_git(NETWORK_FETCH).is_empty()) {
+	// LFS locks are read with a fetch. Until then nobody's locks show (Locked Files, the lock
+	// icons), so the first check fetches even when the last fetch was a minute ago.
+	const bool locks_unknown = !auto_locks_tried && !lfs_locks_read && repo->uses_lfs() && GitRepository::is_lfs_installed();
+	auto_locks_tried = true;
+	if ((now - last < 5 * 60 && !locks_unknown) || !_needs_git(NETWORK_FETCH).is_empty()) {
 		return;
 	}
 	last_auto_fetch_attempt = now;
@@ -248,6 +252,7 @@ void GitDock::_network_done(int p_op, int p_err, const String &p_message, const 
 			lfs_locks[lock["path"]] = lock;
 		}
 		lfs_locks_read = true;
+		lfs_locks_time = (int64_t)Time::get_singleton()->get_unix_time_from_system();
 	}
 
 	// A pull or switch can change files on disk. Refresh first: the result below uses the new counts.

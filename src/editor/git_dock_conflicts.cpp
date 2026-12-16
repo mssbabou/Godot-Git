@@ -88,6 +88,7 @@ void GitDock::_on_conflict_selected() {
 		changes_pane.tree->deselect_all();
 		history_tree->deselect_all();
 		stashes_tree->deselect_all();
+		locks_tree->deselect_all();
 		_show_conflict(item->get_meta("git_path"));
 	}
 }

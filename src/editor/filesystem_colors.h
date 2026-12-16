@@ -19,12 +19,14 @@ class GitFileSystemColors : public Node {
 
 	struct Badge {
 		uint64_t item = 0;
-		String text;
+		String text; // Empty: only a lock.
 		Color color;
+		Color lock; // A Git LFS lock icon left of the letter, in this color; transparent for none.
 	};
 
 	Dictionary colors; // res:// path (folders end in "/") -> Color of the name.
 	Dictionary badges; // res:// path -> [text, Color]: the letter (or a dot) at the right edge.
+	Dictionary locks; // res:// path -> Color of its Git LFS lock icon.
 	int version = 0; // Bumped by set_colors.
 	uint64_t tree_id = 0;
 	uint64_t list_id = 0;
@@ -47,5 +49,5 @@ protected:
 	void _notification(int p_what);
 
 public:
-	void set_colors(const Dictionary &p_colors, const Dictionary &p_badges);
+	void set_colors(const Dictionary &p_colors, const Dictionary &p_badges, const Dictionary &p_locks = Dictionary());
 };

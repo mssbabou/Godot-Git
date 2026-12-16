@@ -204,6 +204,7 @@ void GitDock::_notification(int p_what) {
 			// only when the commits change: without this, a light theme kept the dark theme's
 			// colors (white ages, black note bars). Expanded commits are re-expanded.
 			history_shown.clear();
+			locks_shown.clear(); // Same for Locked Files' lock icons and colors.
 			_update_icons();
 			_update_tree_lines();
 		} break;
@@ -213,6 +214,7 @@ void GitDock::_notification(int p_what) {
 			fs->connect("filesystem_changed", callable_mp(this, &GitDock::refresh));
 			_update_status_style(); // Needs the commit box's theme, which isn't final at THEME_CHANGED.
 			_update_tree_lines(); // The lists don't exist yet at the first THEME_CHANGED.
+			_update_cell_button_hover(); // Gotcha 20: at THEME_CHANGED the trees' styles weren't final.
 			_check_git();
 			_register_settings();
 			script_marks->set_enabled(_is_change_marks_enabled());
@@ -231,10 +233,21 @@ void GitDock::_notification(int p_what) {
 			}
 		} break;
 
+		case NOTIFICATION_ENTER_TREE: {
+			// Back from being moved (floating, docked again, another slot) or reopened. The first
+			// time in, READY refreshes.
+			if (is_node_ready()) {
+				_queue_refresh();
+			}
+		} break;
+
 		case NOTIFICATION_EXIT_TREE: {
 			if (watcher.is_valid()) {
 				watcher->stop();
 			}
+			// So the next refresh starts it again: leaving the tree isn't only closing the editor,
+			// it's also every move of the dock, after which outside changes went unnoticed.
+			watched_dir = String();
 			// Don't let a login window nobody finishes keep the editor from closing.
 			GitRepository::cancel_network();
 			_finish_network_thread();
@@ -260,7 +273,7 @@ void GitDock::_update_icons() {
 	// nothing): they were 36, 40 and 28 px tall, and a little more room reads better (maintainer,
 	// 2026-09-30).
 	const float header_height = Math::round(30 * EditorInterface::get_singleton()->get_editor_scale());
-	for (Control *control : { (Control *)staged_pane.buttons_margin, (Control *)changes_pane.buttons_margin, (Control *)history_search_button, stashes_header_strut, conflicts_header_strut }) {
+	for (Control *control : { (Control *)staged_pane.buttons_margin, (Control *)changes_pane.buttons_margin, (Control *)history_search_button, stashes_header_strut, locks_header_strut, conflicts_header_strut }) {
 		control->set_custom_minimum_size(Vector2(control->get_custom_minimum_size().x, header_height));
 	}
 	_style_branch_button();
@@ -269,17 +282,12 @@ void GitDock::_update_icons() {
 	// The trees sit inside the panes' own panels; drop their frames so it's one surface.
 	Ref<StyleBoxEmpty> empty;
 	empty.instantiate();
-	for (Tree *tree : { staged_pane.tree, changes_pane.tree, stashes_tree, history_tree }) {
+	for (Tree *tree : { staged_pane.tree, changes_pane.tree, locks_tree, stashes_tree, history_tree }) {
 		tree->add_theme_stylebox_override("panel", empty);
 		tree->add_theme_stylebox_override("focus", empty);
 	}
 
-	// Stash rows use the Tree's own buttons, which the 4.7 "modern" theme draws in the row's own
-	// hover color, so they don't show being hovered (see _draw_row_buttons, which does the same).
-	stashes_tree->remove_theme_stylebox_override("button_hover");
-	if (stashes_tree->get_theme_stylebox("button_hover") == stashes_tree->get_theme_stylebox("hovered")) {
-		stashes_tree->add_theme_stylebox_override("button_hover", stashes_tree->get_theme_stylebox("button_pressed"));
-	}
+	_update_cell_button_hover();
 
 	// Header "all" buttons get the exact look and size of the rows' buttons: same styleboxes as
 	// the Tree's cell buttons, same spacing.
@@ -342,7 +350,7 @@ void GitDock::_update_icons() {
 	status_progress->add_theme_stylebox_override("fill", fill);
 	_update_status_style();
 
-	for (FoldableContainer *section : { conflicts_pane, staged_pane.container, changes_pane.container, stashes_pane, history_pane }) {
+	for (FoldableContainer *section : { conflicts_pane, staged_pane.container, changes_pane.container, locks_pane, stashes_pane, history_pane }) {
 		_round_section(section);
 	}
 
@@ -358,8 +366,24 @@ void GitDock::_update_icons() {
 	}
 
 	if (is_node_ready()) {
-		refresh();
+		_queue_refresh();
 	}
+}
+
+// Not refreshed right away: THEME_CHANGED also comes from the dock's own ENTER_TREE whenever the
+// editor moves it (made floating, docked again, put in another slot), and at that point the dock is
+// in the tree but its children, the timers among them, aren't yet. Refreshing there started a
+// timer outside the tree ("Unable to start the timer", issue #5, Godot 4.8).
+void GitDock::_queue_refresh() {
+	if (!refresh_queued) {
+		refresh_queued = true;
+		callable_mp(this, &GitDock::_queued_refresh).call_deferred();
+	}
+}
+
+void GitDock::_queued_refresh() {
+	refresh_queued = false;
+	refresh();
 }
 
 // Built each time it opens, so it only lists what applies right now.
@@ -521,6 +545,23 @@ void GitDock::_on_files_changed(const PackedStringArray &p_paths, int64_t p_firs
 // Godot's default ("Selected Only" in Editor Settings) draws the lines from a parent to its children
 // only while that branch is selected, so an expanded commit's lines came and went as the selection
 // moved to another list. In History and Stashes they always show, unless lines are switched off.
+// Stash and lock rows use the Tree's own buttons, which the 4.7 and 4.8 themes draw in the row's
+// own hover style, so a hovered button on its (hovered) row showed nothing (see _draw_row_buttons,
+// which does the same while drawing). Also run on READY: at the dock's THEME_CHANGED the trees'
+// styles aren't final, the two looked different, and Restore, Delete and Unlock never got a hover
+// background (found 2026-12-16).
+void GitDock::_update_cell_button_hover() {
+	for (Tree *tree : { stashes_tree, locks_tree }) {
+		if (!tree) {
+			continue;
+		}
+		tree->remove_theme_stylebox_override("button_hover");
+		if (tree->get_theme_stylebox("button_hover") == tree->get_theme_stylebox("hovered")) {
+			tree->add_theme_stylebox_override("button_hover", tree->get_theme_stylebox("button_pressed"));
+		}
+	}
+}
+
 void GitDock::_update_tree_lines() {
 	for (Tree *tree : { history_tree, stashes_tree }) {
 		if (!tree) {
@@ -538,6 +579,9 @@ Color GitDock::_dim_color() const {
 }
 
 void GitDock::refresh() {
+	if (!is_inside_tree()) {
+		return; // A closed dock, or one being moved: ENTER_TREE refreshes when it's back.
+	}
 	_connect_loader();
 	if (repo.is_null()) {
 		repo.instantiate();
@@ -605,6 +649,7 @@ void GitDock::refresh() {
 	_update_leftovers_banner();
 	_update_export_banner();
 	_fill_history();
+	_fill_locks();
 	_fill_stashes();
 	_update_actions();
 	_update_status();
