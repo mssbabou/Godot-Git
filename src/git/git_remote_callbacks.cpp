@@ -295,6 +295,13 @@ Error finish_network_operation(RemoteContext &p_ctx, int p_err) {
 		git_error_set_str(GIT_ERROR_NET, "Canceled. Nothing was changed.");
 		return ERR_SKIP;
 	}
+	// On Linux libgit2 loads OpenSSL when it first needs HTTPS ("could not load ssl libraries", or
+	// "could not load ssl function ..." for a libssl it can't use). Its words don't say what to do.
+	// It tries again next time, so installing OpenSSL needs no restart.
+	const git_error *error = git_error_last();
+	if (p_err < 0 && error->klass == GIT_ERROR_SSL && String::utf8(error->message).begins_with("could not load ssl")) {
+		return fail(vformat("HTTPS remotes need OpenSSL (version 1.1, 3 or 4), and Godot Git couldn't load it on this computer. Install your system's OpenSSL package (openssl-libs or libssl3, for example), then try again. (libgit2: %s)", String::utf8(error->message)));
+	}
 	return p_err < 0 ? FAILED : OK;
 }
 

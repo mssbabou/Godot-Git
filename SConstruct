@@ -63,6 +63,11 @@ env = SConscript("thirdparty/godot-cpp/SConstruct", {"env": env, "customs": cust
 if env["platform"] == "linux":
     env.Append(CCFLAGS=["-ffunction-sections", "-fdata-sections"], LINKFLAGS=["-Wl,--gc-sections"])
 
+# libgit2's dlopen calls go through src/git/openssl_names.cpp, which adds OpenSSL 4's libssl.so.4
+# (issue #8).
+if env["platform"] == "linux":
+    env.Append(LINKFLAGS=["-Wl,--wrap=dlopen"])
+
 libgit2.setup(env, Dir("#").abspath)
 
 env.Append(CPPPATH=["src/"])

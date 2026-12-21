@@ -99,7 +99,14 @@ def _cmake_args(env):
         options["CMAKE_OSX_DEPLOYMENT_TARGET"] = "10.13" if target == "default" else target
     elif platform == "linux":
         # Loads OpenSSL at runtime, so the extension doesn't hard-depend on a libssl version.
+        # OpenSSL 4's libssl.so.4 is a name libgit2 doesn't know yet; src/git/openssl_names.cpp adds it.
         options["USE_HTTPS"] = "OpenSSL-Dynamic"
+        # Hashing never through OpenSSL: libgit2 would take SHA-256 from that same runtime-loaded
+        # libssl, and hashes every config file it reads with it. Without a libssl it could load,
+        # git_libgit2_init failed halfway and the first repository opened called a null pointer
+        # (issue #8, Fedora 45 with only OpenSSL 4, 2026-12-21). SHA-1 is libgit2's own anyway.
+        options["USE_SHA1"] = "CollisionDetection"
+        options["USE_SHA256"] = "builtin"
         # glibc's POSIX regex (libgit2's patterns are all plain ERE). zlib stays bundled: a system
         # one would add a libz.so dependency.
         options["REGEX_BACKEND"] = "regcomp"

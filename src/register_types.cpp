@@ -6,6 +6,7 @@
 #include <godot_cpp/classes/editor_plugin_registration.hpp>
 #include <godot_cpp/core/defs.hpp>
 #include <godot_cpp/godot.hpp>
+#include <godot_cpp/variant/utility_functions.hpp>
 
 #include "addon_files.h"
 #include "editor/avatars.h"
@@ -26,6 +27,12 @@ namespace {
 
 // Set once this copy of the library is kept loaded after its addon was removed.
 bool retired = false;
+
+// Whether libgit2 started. Its start stops at the first part that fails and leaves the rest
+// unset, and anything using it afterwards may call a null pointer: that's how a missing libssl
+// crashed the editor at the first repository opened (issue #8, 2026-12-21). So if it fails, the
+// panel stays off and Output says why, rather than crashing later.
+bool libgit2_started = false;
 
 // Godot unloads an extension whose .gdextension file disappears mid-session, which is what
 // switching to a branch without the addon does. Engine objects we touched (EditorFileSystem,
@@ -58,13 +65,20 @@ GDExtensionBool init_retired(GDExtensionInterfaceGetProcAddress p_get_proc_addre
 
 void initialize_godot_git_module(ModuleInitializationLevel p_level) {
 	if (p_level == MODULE_INITIALIZATION_LEVEL_SCENE) {
-		git_libgit2_init();
+		if (git_libgit2_init() < 0) {
+			const git_error *error = git_error_last();
+			const String reason = error && error->klass != GIT_ERROR_NONE ? String::utf8(error->message) : String("unknown error");
+			UtilityFunctions::push_error(vformat("Godot Git couldn't start libgit2 (%s), so the Git panel is off. Please report this at https://github.com/mssbabou/Godot-Git/issues.", reason));
+			git_libgit2_shutdown(); // Its count went up all the same.
+			return;
+		}
+		libgit2_started = true;
 		godot_git::register_lfs_filter();
 		GDREGISTER_CLASS(GitRepository);
 		GDREGISTER_CLASS(GitWatcher);
 	}
 
-	if (p_level == MODULE_INITIALIZATION_LEVEL_EDITOR) {
+	if (p_level == MODULE_INITIALIZATION_LEVEL_EDITOR && libgit2_started) {
 		GDREGISTER_INTERNAL_CLASS(GitDock);
 		GDREGISTER_INTERNAL_CLASS(GitDiffHighlighter);
 		GDREGISTER_INTERNAL_CLASS(GitDiffDock);
@@ -83,13 +97,16 @@ void initialize_godot_git_module(ModuleInitializationLevel p_level) {
 }
 
 void uninitialize_godot_git_module(ModuleInitializationLevel p_level) {
-	if (p_level == MODULE_INITIALIZATION_LEVEL_EDITOR) {
+	if (p_level == MODULE_INITIALIZATION_LEVEL_EDITOR && libgit2_started) {
 		EditorPlugins::remove_by_type<GitEditorPlugin>();
 	}
 
 	if (p_level == MODULE_INITIALIZATION_LEVEL_SCENE) {
-		godot_git::shutdown_lfs();
-		git_libgit2_shutdown();
+		if (libgit2_started) {
+			godot_git::shutdown_lfs();
+			git_libgit2_shutdown();
+			libgit2_started = false;
+		}
 		// godot-cpp frees its bindings on engine singletons (Time, OS, ...) only in its CORE step,
 		// which it skips after a hot reload (Godot then initializes only SCENE and up). Godot frees
 		// those singletons after unloading us, so a binding left behind crashed the editor on quit.
