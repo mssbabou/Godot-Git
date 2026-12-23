@@ -19,6 +19,7 @@ func run() -> void:
 	_refused()
 	_in_use()
 	_update()
+	_leftovers()
 
 
 func _versions() -> void:
@@ -131,6 +132,27 @@ func _update() -> void:
 	loader.use_manifest_from(bad)
 	check("update: a file that doesn't match its manifest is refused", not loader.install_addon_files(bad) and loader.error.contains("doesn't match"), loader.error)
 	check("update: and nothing of it was written", read(addon.path_join("plugin.gd")) == "# 2.2.0\n")
+
+
+# What Godot leaves next to the library on Windows (real names, seen 2026-12-23): out of git, and
+# gone from the disk at the next start.
+func _leftovers() -> void:
+	var addon := _addon("leftovers")
+	var repo := dir.path_join("leftovers")
+	git(repo, ["init", "-q"])
+	write(addon.path_join(".gitignore"), read("res://addons/godot_git/.gitignore"))
+	var copy := LIBRARY.get_base_dir().path_join("~" + LIBRARY.get_file())
+	var temporary: Array[String] = [copy + "~RF2f62f813.TMP", copy + "1444205.tmp", "bin/windows.x86_64.version1716260.tmp", LIBRARY + ".old"]
+	var kept: Array[String] = [LIBRARY, "bin/windows.x86_64.version", "bin/linux/libgodot_git.linux.editor.x86_64.so", "plugin.gd", Loader.GDEXTENSION, Loader.MANIFEST]
+	for file: String in temporary + kept + [copy, "plugin.gd1716261.tmp"]:
+		write(addon.path_join(file), "x")
+	FileAccess.set_hidden_attribute(addon.path_join(temporary[0]), true)
+	var shown := git(repo, ["status", "--porcelain", "-uall"])
+	check("leftovers: git shows none of them", not shown.contains("~") and not shown.to_lower().contains(".tmp") and not shown.contains(".old"), shown)
+	check("leftovers: git still shows the addon's own files", kept.all(func(file: String) -> bool: return (shown + "\n").contains(file + "\n")), shown)
+	Loader.new(addon).remove_old_files()
+	check("leftovers: the next start removes them", not temporary.any(func(file: String) -> bool: return exists(addon.path_join(file))))
+	check("leftovers: and nothing else", kept.all(func(file: String) -> bool: return exists(addon.path_join(file))) and exists(addon.path_join(copy)))
 
 
 # --- Helpers ------------------------------------------------------------------

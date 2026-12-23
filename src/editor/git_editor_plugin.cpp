@@ -44,12 +44,15 @@ void GitEditorPlugin::_on_project_settings_changed() {
 		_add_docks();
 	} else if (!on && dock) {
 		_remove_docks();
+		_remember_enabled_once(); // Switched off by choice, even in the session that switched it on.
 	}
 }
 
 // The first time the library loads in a project, the plugin is switched on, so installing stays
 // unzip-and-restart (and nobody loses the dock by updating from a build without plugin.cfg).
-// Remembered per project in editor metadata, so a plugin switched off stays off.
+// Remembered per project in editor metadata, so a plugin switched off stays off. But only once
+// it's found on, which means the project was saved with it: `godot --import` quits before that,
+// and remembering it right away left the plugin off for good after a first import (2026-12-23).
 void GitEditorPlugin::_enable_once() {
 	if (plugin_path.is_empty() || !is_inside_tree()) {
 		return;
@@ -58,10 +61,15 @@ void GitEditorPlugin::_enable_once() {
 	if (bool(settings->get_project_metadata("godot_git", "plugin_enabled_once", false))) {
 		return;
 	}
-	settings->set_project_metadata("godot_git", "plugin_enabled_once", true);
-	if (!_is_switched_on()) {
+	if (_is_switched_on()) {
+		_remember_enabled_once();
+	} else {
 		EditorInterface::get_singleton()->set_plugin_enabled(plugin_path, true);
 	}
+}
+
+void GitEditorPlugin::_remember_enabled_once() {
+	EditorInterface::get_singleton()->get_editor_settings()->set_project_metadata("godot_git", "plugin_enabled_once", true);
 }
 
 void GitEditorPlugin::_add_docks() {

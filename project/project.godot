@@ -13,6 +13,10 @@ config_version=5
 config/name="Godot Git (dev project)"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 
+[godot_git]
+
+tests/public_classes=true
+
 [rendering]
 
 renderer/rendering_method="gl_compatibility"

@@ -237,8 +237,10 @@ static func is_newer(p_a: String, p_b: String) -> bool:
 	return a.size() == 1 and b.size() == 2
 
 
-## Removes what an update left behind (the libraries it renamed aside). A file that's still loaded
-## stays until a later start.
+## Removes what's left behind in bin/: the libraries an update renamed aside, and the temporary
+## files Windows leaves when a second editor opens the project while the first has Godot's "~" copy
+## of the library loaded ("~lib....dll~RF2f62f813.TMP", the library's full size, one per start, and
+## nothing else ever deletes them). A file that's still loaded stays until a later start.
 func remove_old_files() -> void:
 	_remove_old_in(path("bin"))
 
@@ -247,8 +249,9 @@ func _remove_old_in(p_dir: String) -> void:
 	var dir := DirAccess.open(p_dir)
 	if dir == null:
 		return
+	dir.include_hidden = true  # Godot hides its "~" copies, and their leftovers stay hidden.
 	for file in dir.get_files():
-		if file.ends_with(".old"):
+		if file.get_extension().to_lower() in ["old", "tmp"]:
 			dir.remove(file)
 	for sub in dir.get_directories():
 		_remove_old_in(p_dir.path_join(sub))

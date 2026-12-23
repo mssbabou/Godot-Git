@@ -4,6 +4,7 @@
 #include <git2.h>
 
 #include <godot_cpp/classes/editor_plugin_registration.hpp>
+#include <godot_cpp/classes/project_settings.hpp>
 #include <godot_cpp/core/defs.hpp>
 #include <godot_cpp/godot.hpp>
 #include <godot_cpp/variant/utility_functions.hpp>
@@ -74,8 +75,18 @@ void initialize_godot_git_module(ModuleInitializationLevel p_level) {
 		}
 		libgit2_started = true;
 		godot_git::register_lfs_filter();
-		GDREGISTER_CLASS(GitRepository);
-		GDREGISTER_CLASS(GitWatcher);
+		// Out of GDScript's sight, except in the projects that test them (this repository's own, and
+		// the smoke test's). Not only for tidiness: with a public class from an extension loaded
+		// during the project's first scan, `godot --import` crashed inside Godot on its way out, on
+		// every first import of a project with the addon (a fresh clone in CI, say), whether the
+		// plugin was on or not (4.7.2 and 4.8, 2026-12-23).
+		if (bool(ProjectSettings::get_singleton()->get_setting("godot_git/tests/public_classes", false))) {
+			GDREGISTER_CLASS(GitRepository);
+			GDREGISTER_CLASS(GitWatcher);
+		} else {
+			GDREGISTER_INTERNAL_CLASS(GitRepository);
+			GDREGISTER_INTERNAL_CLASS(GitWatcher);
+		}
 	}
 
 	if (p_level == MODULE_INITIALIZATION_LEVEL_EDITOR && libgit2_started) {

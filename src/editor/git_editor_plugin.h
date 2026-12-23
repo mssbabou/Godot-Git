@@ -23,6 +23,7 @@ class GitEditorPlugin : public EditorPlugin {
 	bool _is_switched_on() const;
 	void _on_project_settings_changed();
 	void _enable_once();
+	void _remember_enabled_once();
 	void _add_docks();
 	void _remove_docks();
 	void _reload_export_presets();

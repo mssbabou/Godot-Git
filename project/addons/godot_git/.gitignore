@@ -1,0 +1,6 @@
+# What Godot leaves here on Windows: every editor loads a "~" copy of the library, and a second
+# editor on the project (or a crash) leaves .TMP files behind. .old is a library an update replaced.
+~*
+*.tmp
+*.TMP
+*.old

@@ -9,7 +9,8 @@ They're one addon; they differ only in which platform libraries come with it:
 - godot_git-<version>-offline.zip: every library that's built (locally: just yours; in CI: all).
 Every zip has the manifest (godot_git.manifest.json): the version, where the release is, and the
 SHA256 of every file each platform zip delivers, which the loader checks before using any of them.
-The license files go into all of them.
+The license files go into all of them, and so does the addon's .gitignore, which keeps the copies and
+temporary files Godot leaves next to the library on Windows out of git.
 
 Usage: python tools/package.py [--version X] [--out DIR] [--release-url URL] [--require-all]
 Called by `scons package` too.
@@ -47,16 +48,24 @@ PLATFORMS = {
     "macos": "macos.editor",
 }
 
-# In the loader edition, what each machine downloads for itself stays out of git.
-LOADER_GITIGNORE = """# Downloaded by plugin.gd for each computer, as godot_git.manifest.json says; not committed.
+# Keeps Godot's leftovers out of git. Every zip has it twice: in the addon folder, and in bin/, where
+# the manifest lists it so an update brings it to addons installed before it existed. The one in the
+# addon folder can't be in the manifest: the loader edition's has more in it (below), and an update,
+# which comes from a platform zip, would overwrite that.
+GITIGNORE = ".gitignore"
+BIN_GITIGNORE = "bin/.gitignore"
+
+# In the loader edition, what each machine downloads for itself stays out of git too.
+LOADER_GITIGNORE = """
+# Downloaded by plugin.gd for each computer, as godot_git.manifest.json says; not committed.
 /bin/
 /godot_git.gdextension
 /godot_git.gdextension.uid
 """
 
-# Build by-products that must not ship: MSVC import libs/symbols, and the "~" copies
-# Godot makes of the library for hot reload.
-SKIP_EXTENSIONS = (".lib", ".exp", ".pdb", ".ilk")
+# Must not ship: MSVC import libs/symbols, and what the addon's .gitignore lists (the "~" copies
+# Godot loads, temporary files, replaced libraries).
+SKIP_EXTENSIONS = (".lib", ".exp", ".pdb", ".ilk", ".tmp", ".old")
 
 
 def detect_version():
@@ -76,7 +85,7 @@ def repository():
 
 
 def should_skip(name):
-    return name.startswith("~") or name == ".DS_Store" or name.endswith(SKIP_EXTENSIONS) or name.endswith(".old")
+    return name.startswith("~") or name == ".DS_Store" or name.lower().endswith(SKIP_EXTENSIONS)
 
 
 def library_paths():
@@ -102,12 +111,12 @@ def platform_files(library):
 
 
 def addon_files():
-    """Everything in the addon folder but the libraries, as paths inside it."""
+    """Everything in the addon folder but the libraries and .gitignore, as paths inside it."""
     files = []
     for dirpath, dirnames, filenames in os.walk(ADDON_DIR):
         dirnames[:] = sorted(d for d in dirnames if not should_skip(d) and not (dirpath == ADDON_DIR and d == "bin"))
         for name in sorted(filenames):
-            if not should_skip(name) and name != MANIFEST:
+            if not should_skip(name) and name not in (MANIFEST, GITIGNORE):
                 files.append(os.path.relpath(os.path.join(dirpath, name), ADDON_DIR).replace(os.sep, "/"))
     return files
 
@@ -120,8 +129,8 @@ def file_bytes(rel, version):
         # The version the Plugins list shows: the release's, not "dev".
         data = data.replace(b'version="dev"', 'version="{}"'.format(version.lstrip("v")).encode())
     elif rel.endswith(".gdextension"):
-        # Hot reload is for developing the plugin. For users it only makes Godot drop
-        # "~" copies of the library into their project (and their git status).
+        # Hot reload is for developing the plugin. (It isn't what makes the "~" copies: on Windows
+        # the editor loads one of every extension either way, checked in 4.7.2 and 4.8.)
         data = data.replace(b"reloadable = true", b"reloadable = false")
     return data
 
@@ -155,6 +164,9 @@ def make_zip(version=None, out_dir=None, require_all=False, releases_url=None, l
     for src, dest in EXTRA_FILES.items():
         with open(os.path.join(ROOT, src), "rb") as f:
             extras[dest] = f.read()
+    with open(os.path.join(ADDON_DIR, GITIGNORE), "rb") as f:
+        gitignore = f.read().replace(b"\r\n", b"\n")  # The same bytes from any checkout.
+    extras[BIN_GITIGNORE] = gitignore
     # The addon's own files, which an update rewrites (scripts, plugin.cfg, licenses); the
     # .gdextension comes with each platform instead.
     addon = {rel: contents[rel] for rel in base if not rel.startswith(GDEXTENSION)}
@@ -175,7 +187,7 @@ def make_zip(version=None, out_dir=None, require_all=False, releases_url=None, l
         }
     manifest_bytes = (json.dumps(manifest, indent="\t") + "\n").encode()
 
-    def write(edition, platforms, with_gdextension, extra=None):
+    def write(edition, platforms, with_gdextension, own_gitignore=gitignore):
         os.makedirs(out_dir, exist_ok=True)
         out_path = os.path.join(out_dir, zip_name(version, edition))
         with zipfile.ZipFile(out_path, "w", zipfile.ZIP_DEFLATED) as zf:
@@ -188,14 +200,13 @@ def make_zip(version=None, out_dir=None, require_all=False, releases_url=None, l
                 # Which version the library is (loader.gd's installed_version).
                 zf.writestr("{}/bin/{}.version".format(ZIP_PREFIX, platform), stamp)
             zf.writestr("{}/{}".format(ZIP_PREFIX, MANIFEST), manifest_bytes)
-            for name, data in (extra or {}).items():
-                zf.writestr("{}/{}".format(ZIP_PREFIX, name), data)
+            zf.writestr("{}/{}".format(ZIP_PREFIX, GITIGNORE), own_gitignore)
             for dest, data in extras.items():
                 zf.writestr("{}/{}".format(ZIP_PREFIX, dest), data)
         print("Packaged {}".format(os.path.relpath(out_path, ROOT)))
         return out_path
 
-    paths = [write("", [], False, {".gitignore": LOADER_GITIGNORE.encode()})]
+    paths = [write("", [], False, gitignore + LOADER_GITIGNORE.encode())]
     for platform in present:
         paths.append(write(platform.replace(".", "-"), [platform], True))
     paths.append(write("offline", list(present), True))

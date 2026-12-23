@@ -222,7 +222,7 @@ config/features=PackedStringArray("4.7")
 [editor_plugins]
 
 enabled=PackedStringArray(%s)
-''' % plugins)
+%s''' % (plugins, "\n[godot_git]\n\ntests/public_classes=true\n" if smoke else ""))  # The smoke test uses GitRepository.
     write(".gitignore", ".godot/\naddons/godot_git/bin/\naddons/godot_git_smoke/\n")
     write("player.gd", PLAYER)
     write("enemy.gd", ENEMY)
@@ -247,7 +247,7 @@ enabled=PackedStringArray(%s)
     git("config", "user.name", "Playground")
     git("config", "user.email", "playground@example.com")
     git("config", "core.autocrlf", "false")
-    shutil.copytree(ADDON, os.path.join(root, "addons", "godot_git"), ignore=shutil.ignore_patterns("~*"))
+    shutil.copytree(ADDON, os.path.join(root, "addons", "godot_git"), ignore=shutil.ignore_patterns("~*", "*.tmp", "*.old"))
     if smoke:
         shutil.copytree(SMOKE, os.path.join(root, "addons", "godot_git_smoke"))
     git("add", "-A")

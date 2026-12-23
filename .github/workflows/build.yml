@@ -179,6 +179,18 @@ jobs:
           "$GODOT" --headless -e --path "$RUNNER_TEMP/smoke" --quit-after 20000 2>&1 | tee smoke.log || true
           grep -q "SMOKE: OK" smoke.log
 
+      # As in a fresh clone's CI: the project's very first run is an import, which
+      # crashed until 2026-12. Only the addon in it, not reloadable, as the zips ship it: with
+      # reloadable on, or with more in the project, the crash didn't show.
+      - name: First import of a project
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/first_import/addons"
+          cp -r project/addons/godot_git "$RUNNER_TEMP/first_import/addons/"
+          sed -i.bak "s/reloadable = true/reloadable = false/" "$RUNNER_TEMP/first_import/addons/godot_git/godot_git.gdextension"
+          echo "config_version=5" > "$RUNNER_TEMP/first_import/project.godot"
+          "$GODOT" --headless --path "$RUNNER_TEMP/first_import" --import
+
   # The tests and the smoke test against the newest Godot preview (dev, beta or rc, from
   # godotengine/godot-builds), so a change in a coming version shows up months before users hit
   # it. Above all the scene format: the scene merge leaves files with a newer format= to git's line
@@ -239,6 +251,18 @@ jobs:
           "$GODOT" --headless -e --path "$RUNNER_TEMP/smoke" --quit-after 20000 2>&1 | tee smoke.log || true
           grep -q "SMOKE: OK" smoke.log
 
+      # As in a fresh clone's CI: the project's very first run is an import, which
+      # crashed until 2026-12. Only the addon in it, not reloadable, as the zips ship it: with
+      # reloadable on, or with more in the project, the crash didn't show.
+      - name: First import of a project
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/first_import/addons"
+          cp -r project/addons/godot_git "$RUNNER_TEMP/first_import/addons/"
+          sed -i.bak "s/reloadable = true/reloadable = false/" "$RUNNER_TEMP/first_import/addons/godot_git/godot_git.gdextension"
+          echo "config_version=5" > "$RUNNER_TEMP/first_import/project.godot"
+          "$GODOT" --headless --path "$RUNNER_TEMP/first_import" --import
+
   package:
     name: Package
     needs: build
@@ -263,6 +287,12 @@ jobs:
         run: |
           if [ "$GITHUB_REF_TYPE" = tag ]; then version="$GITHUB_REF_NAME"; else version="dev-${GITHUB_SHA::7}"; fi
           python tools/package.py --version "$version" --require-all
+          # Every zip keeps Godot's leftovers (~*.dll, *.TMP) out of git.
+          for zip in dist/*.zip; do
+            for file in .gitignore bin/.gitignore; do
+              unzip -p "$zip" "addons/godot_git/$file" | grep -qxF '~*' || { echo "$zip: $file is missing or lacks ~*"; exit 1; }
+            done
+          done
           echo "ZIP=dist/godot_git-$version*.zip" >> "$GITHUB_ENV"
 
       - name: Upload package
